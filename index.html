@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Electricity Consumption Classifier</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            min-height: 100vh;
+            background-image: url('https://4kwallpapers.com/images/wallpapers/minecraft-the-3840x2160-24242.jpg');
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            background-attachment: fixed;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.15);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 16px;
+            padding: 2.5rem 2rem;
+            width: 90%;
+            max-width: 400px;
+            color: #fff;
+            text-align: center;
+        }
+
+        .icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+        }
+
+        h1 {
+            font-size: 1.15rem;
+            font-weight: 600;
+            color: #fff;
+            margin-bottom: 0.3rem;
+        }
+
+        .sub {
+            font-size: 0.8rem;
+            color: rgba(255,255,255,0.6);
+            margin-bottom: 1.8rem;
+        }
+
+        input[type="number"] {
+            width: 100%;
+            padding: 0.75rem 1rem;
+            border-radius: 10px;
+            border: 1px solid rgba(255,255,255,0.35);
+            background: rgba(255,255,255,0.12);
+            color: #fff;
+            font-size: 1rem;
+            outline: none;
+            margin-bottom: 0.75rem;
+            transition: border 0.2s;
+        }
+
+        input[type="number"]::placeholder { color: rgba(255,255,255,0.45); }
+        input[type="number"]:focus { border-color: rgba(255,255,255,0.7); }
+
+        button {
+            width: 100%;
+            padding: 0.78rem;
+            border-radius: 10px;
+            border: none;
+            background: rgba(255,255,255,0.9);
+            color: #1a1a1a;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        button:hover { background: #fff; }
+        button:active { transform: scale(0.98); }
+
+        .error {
+            font-size: 0.8rem;
+            color: #ffaaaa;
+            margin-top: 0.5rem;
+            min-height: 1rem;
+        }
+
+        .result {
+            display: none;
+            margin-top: 1.2rem;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.25);
+            border-radius: 10px;
+            padding: 1rem;
+            text-align: left;
+        }
+
+        .result .tag {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 3px 10px;
+            border-radius: 20px;
+            margin-bottom: 0.5rem;
+            letter-spacing: 0.04em;
+        }
+
+        .result .name {
+            font-size: 1.05rem;
+            font-weight: 600;
+            margin-bottom: 0.25rem;
+        }
+
+        .result .desc {
+            font-size: 0.82rem;
+            color: rgba(255,255,255,0.6);
+            line-height: 1.5;
+        }
+
+        .reset {
+            margin-top: 0.6rem;
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.3);
+            color: rgba(255,255,255,0.7);
+            font-weight: 400;
+            font-size: 0.85rem;
+            display: none;
+        }
+
+        .reset:hover { background: rgba(255,255,255,0.08); }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="icon">⚡</div>
+    <h1>Consumption Classifier</h1>
+    <p class="sub">Enter your monthly kWh usage</p>
+
+    <input type="number" id="consumption" placeholder="e.g. 150 kWh" min="0">
+    <button onclick="checkClass()">Classify</button>
+    <p class="error" id="errorMsg"></p>
+
+    <div class="result" id="result">
+        <span class="tag" id="tag"></span>
+        <p class="name" id="resName"></p>
+        <p class="desc" id="resDesc"></p>
+    </div>
+
+    <button class="reset" id="resetBtn" onclick="resetForm()">Reset</button>
+</div>
+
+<script>
+    var tiers = [
+        { max: 100,      label: "Lifeline Consumer",     desc: "Discounted electricity rates to help low-income households.", color: "#4caf50", bg: "rgba(76,175,80,0.25)" },
+        { max: 200,      label: "Low Consumption",       desc: "Normal residential rate.",                                    color: "#8bc34a", bg: "rgba(139,195,74,0.25)" },
+        { max: 300,      label: "Average Consumption",   desc: "Typical electricity usage for a standard household.",         color: "#f5c518", bg: "rgba(245,197,24,0.25)" },
+        { max: 500,      label: "High Consumption",      desc: "Higher usage. Consider energy-saving measures.",             color: "#ff9800", bg: "rgba(255,152,0,0.25)" },
+        { max: Infinity, label: "Very High Consumption", desc: "Heavy electricity users. Subject to peak rate billing.",     color: "#f44336", bg: "rgba(244,67,54,0.25)" }
+    ];
+
+    function checkClass() {
+        var val = document.getElementById("consumption").value.trim();
+        var errEl = document.getElementById("errorMsg");
+        errEl.textContent = "";
+
+        if (val === "" || isNaN(val) || Number(val) < 0) {
+            errEl.textContent = "Please enter a valid number.";
+            clearResult();
+            return;
+        }
+
+        var num = Number(val);
+        var tier = tiers.find(function(t) { return num <= t.max; });
+
+        var tag = document.getElementById("tag");
+        tag.textContent = num.toLocaleString() + " kWh";
+        tag.style.background = tier.bg;
+        tag.style.color = tier.color;
+
+        var resName = document.getElementById("resName");
+        resName.textContent = tier.label;
+        resName.style.color = tier.color;
+
+        document.getElementById("resDesc").textContent = tier.desc;
+        document.getElementById("result").style.display = "block";
+        document.getElementById("resetBtn").style.display = "block";
+    }
+
+    function clearResult() {
+        document.getElementById("result").style.display = "none";
+        document.getElementById("resetBtn").style.display = "none";
+    }
+
+    function resetForm() {
+        document.getElementById("consumption").value = "";
+        document.getElementById("errorMsg").textContent = "";
+        clearResult();
+    }
+
+    document.getElementById("consumption").addEventListener("keydown", function(e) {
+        if (e.key === "Enter") checkClass();
+    });
+</script>
+
+</body>
+</html>
